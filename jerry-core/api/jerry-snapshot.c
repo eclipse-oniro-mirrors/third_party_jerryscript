@@ -1048,8 +1048,160 @@ jerry_exec_snapshot (const uint32_t *snapshot_p, /**< snapshot */
 } /* jerry_exec_snapshot */
 
 /**
+ * FEAT-20260729-001: Load snapshot bytecode without running or derefencing.
+ *
+ * @return bytecode pointer - if load was successful
+ *         NULL - otherwise
+ */
+void *
+jerry_load_snapshot (const uint32_t *snapshot_p, /**< snapshot */
+                     size_t snapshot_size, /**< size of snapshot */
+                     size_t func_index, /**< index of primary function */
+                     uint32_t exec_snapshot_opts) /**< jerry_exec_snapshot_opts_t option bits */
+{
+#if ENABLED (JERRY_SNAPSHOT_EXEC)
+  JERRY_ASSERT (snapshot_p != NULL);
+
+  uint32_t allowed_opts = (JERRY_SNAPSHOT_EXEC_COPY_DATA | JERRY_SNAPSHOT_EXEC_ALLOW_STATIC);
+
+  if ((exec_snapshot_opts & ~(allowed_opts)) != 0)
+  {
+    ecma_raise_range_error (ECMA_ERR_MSG ("Unsupported exec snapshot flags specified."));
+    return NULL;
+  }
+
+  const char * const invalid_version_error_p = "Invalid snapshot version or unsupported features present";
+  const char * const invalid_format_error_p = "Invalid snapshot format";
+  const uint8_t *snapshot_data_p = (uint8_t *) snapshot_p;
+
+  if (snapshot_size <= sizeof (jerry_snapshot_header_t))
+  {
+    ecma_raise_type_error (invalid_format_error_p);
+    return NULL;
+  }
+
+  const jerry_snapshot_header_t *header_p = (const jerry_snapshot_header_t *) snapshot_data_p;
+
+  if (header_p->magic != JERRY_SNAPSHOT_MAGIC
+      || header_p->version != JERRY_SNAPSHOT_VERSION
+      || !snapshot_check_global_flags (header_p->global_flags))
+  {
+    ecma_raise_type_error (invalid_version_error_p);
+    return NULL;
+  }
+
+  if (header_p->lit_table_offset > snapshot_size)
+  {
+    ecma_raise_type_error (invalid_version_error_p);
+    return NULL;
+  }
+
+  if (func_index >= header_p->number_of_funcs)
+  {
+    ecma_raise_range_error (ECMA_ERR_MSG ("Function index is higher than maximum"));
+    return NULL;
+  }
+
+  JERRY_ASSERT ((header_p->lit_table_offset % sizeof (uint32_t)) == 0);
+
+  uint32_t func_offset = header_p->func_offsets[func_index];
+  ecma_compiled_code_t *bytecode_p = (ecma_compiled_code_t *) (snapshot_data_p + func_offset);
+
+  if (bytecode_p->status_flags & CBC_CODE_FLAGS_STATIC_FUNCTION)
+  {
+    if (!(exec_snapshot_opts & JERRY_SNAPSHOT_EXEC_ALLOW_STATIC))
+    {
+      ecma_raise_common_error (ECMA_ERR_MSG ("Static snapshots not allowed"));
+      return NULL;
+    }
+
+    if (exec_snapshot_opts & JERRY_SNAPSHOT_EXEC_COPY_DATA)
+    {
+      ecma_raise_common_error (ECMA_ERR_MSG ("Static snapshots cannot be copied into memory"));
+      return NULL;
+    }
+  }
+  else
+  {
+    const uint8_t *literal_base_p = snapshot_data_p + header_p->lit_table_offset;
+
+    bytecode_p = snapshot_load_compiled_code ((const uint8_t *) bytecode_p,
+                                              literal_base_p,
+                                              (exec_snapshot_opts & JERRY_SNAPSHOT_EXEC_COPY_DATA) != 0);
+
+    if (bytecode_p == NULL)
+    {
+      ecma_raise_type_error (invalid_format_error_p);
+      return NULL;
+    }
+  }
+
+  return bytecode_p;
+#else /* !ENABLED (JERRY_SNAPSHOT_EXEC) */
+  JERRY_UNUSED (snapshot_p);
+  JERRY_UNUSED (snapshot_size);
+  JERRY_UNUSED (func_index);
+  JERRY_UNUSED (exec_snapshot_opts);
+
+  return NULL;
+#endif /* ENABLED (JERRY_SNAPSHOT_EXEC) */
+} /* jerry_load_snapshot */
+
+/**
+ * FEAT-20260729-001: Run a previously loaded snapshot bytecode.
+ *
+ * @return result of bytecode - if run was successful
+ *         thrown error - otherwise
+ */
+jerry_value_t
+jerry_run_loaded_snapshot (void *bytecode_p) /**< bytecode pointer from jerry_load_snapshot */
+{
+#if ENABLED (JERRY_SNAPSHOT_EXEC)
+  JERRY_ASSERT (bytecode_p != NULL);
+
+  ecma_compiled_code_t *compiled_code_p = (ecma_compiled_code_t *) bytecode_p;
+  ecma_value_t ret_val = vm_run_global (compiled_code_p);
+
+  if (ECMA_IS_VALUE_ERROR (ret_val))
+  {
+    return ecma_create_error_reference_from_context ();
+  }
+
+  return ret_val;
+#else /* !ENABLED (JERRY_SNAPSHOT_EXEC) */
+  JERRY_UNUSED (bytecode_p);
+
+  return jerry_create_error (JERRY_ERROR_COMMON, (const jerry_char_t *) "Snapshot execution is not supported.");
+#endif /* ENABLED (JERRY_SNAPSHOT_EXEC) */
+} /* jerry_run_loaded_snapshot */
+
+/**
+ * FEAT-20260729-001: Dereference a loaded snapshot bytecode pointer.
+ */
+void
+jerry_deref_loaded_snapshot (void *bytecode_p) /**< bytecode pointer from jerry_load_snapshot */
+{
+#if ENABLED (JERRY_SNAPSHOT_EXEC)
+  if (bytecode_p == NULL)
+  {
+    return;
+  }
+
+  ecma_compiled_code_t *compiled_code_p = (ecma_compiled_code_t *) bytecode_p;
+
+  if (!(compiled_code_p->status_flags & CBC_CODE_FLAGS_STATIC_FUNCTION))
+  {
+    ecma_bytecode_deref (compiled_code_p);
+  }
+#else /* !ENABLED (JERRY_SNAPSHOT_EXEC) */
+  JERRY_UNUSED (bytecode_p);
+#endif /* ENABLED (JERRY_SNAPSHOT_EXEC) */
+} /* jerry_deref_loaded_snapshot */
+
+/**
  * @}
  */
+
 
 #if ENABLED (JERRY_SNAPSHOT_SAVE)
 

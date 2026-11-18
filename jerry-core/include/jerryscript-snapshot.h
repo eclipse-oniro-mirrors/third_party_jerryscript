@@ -72,9 +72,43 @@ size_t jerry_merge_snapshots (const uint32_t **inp_buffers_p, size_t *inp_buffer
                               uint32_t *out_buffer_p, size_t out_buffer_size, const char **error_p);
 size_t jerry_get_literals_from_snapshot (const uint32_t *snapshot_p, size_t snapshot_size,
                                          jerry_char_t *lit_buf_p, size_t lit_buf_size, bool is_c_format);
+
+/**
+ * FEAT-20260729-001: Bytecode cache preload APIs.
+ *
+ * These three APIs split jerry_exec_snapshot into load / run / deref steps
+ * so that preload can load bytecode without running it, cache the bytecode
+ * pointer, and later run + deref on demand.
+ *
+ * Note:
+ *   - jerry_load_snapshot returns a raw bytecode pointer (not a jerry_value_t).
+ *     The caller must eventually call jerry_deref_loaded_snapshot to free it.
+ *   - jerry_run_loaded_snapshot runs the loaded bytecode via vm_run_global.
+ *     The returned jerry_value_t must be freed with jerry_release_value.
+ *   - jerry_deref_loaded_snapshot releases the bytecode reference.
+ *
+ * @return bytecode pointer - if load was successful
+ *         NULL - otherwise
+ */
+void *jerry_load_snapshot (const uint32_t *snapshot_p, size_t snapshot_size,
+                           size_t func_index, uint32_t exec_snapshot_opts);
+
+/**
+ * Run a previously loaded snapshot bytecode.
+ *
+ * @return result of bytecode - if run was successful
+ *         thrown error - otherwise
+ */
+jerry_value_t jerry_run_loaded_snapshot (void *bytecode_p);
+
+/**
+ * Dereference a loaded snapshot bytecode pointer.
+ */
+void jerry_deref_loaded_snapshot (void *bytecode_p);
 /**
  * @}
  */
+
 
 #ifdef __cplusplus
 }
