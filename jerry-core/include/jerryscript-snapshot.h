@@ -86,6 +86,15 @@ size_t jerry_get_literals_from_snapshot (const uint32_t *snapshot_p, size_t snap
  *   - jerry_run_loaded_snapshot runs the loaded bytecode via vm_run_global.
  *     The returned jerry_value_t must be freed with jerry_release_value.
  *   - jerry_deref_loaded_snapshot releases the bytecode reference.
+ *   - Buffer lifetime: only JERRY_SNAPSHOT_EXEC_COPY_DATA guarantees that
+ *     the returned bytecode is independent of the snapshot buffer. Without
+ *     it, large functions keep their instruction stream inside the buffer
+ *     (the loader copies small functions anyway), and static snapshots,
+ *     which are rejected unless JERRY_SNAPSHOT_EXEC_ALLOW_STATIC is passed,
+ *     always execute in place and make jerry_deref_loaded_snapshot a no-op.
+ *     In all buffer-dependent cases the caller must keep the snapshot
+ *     buffer valid until the last jerry_run_loaded_snapshot /
+ *     jerry_deref_loaded_snapshot call on the returned pointer.
  *
  * @return bytecode pointer - if load was successful
  *         NULL - otherwise

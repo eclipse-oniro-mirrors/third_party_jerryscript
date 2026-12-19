@@ -1067,6 +1067,11 @@ jerry_load_snapshot (const uint32_t *snapshot_p, /**< snapshot */
   if ((exec_snapshot_opts & ~(allowed_opts)) != 0)
   {
     ecma_raise_range_error (ECMA_ERR_MSG ("Unsupported exec snapshot flags specified."));
+    /* FEAT-20260729-001: this function returns NULL on failure and its callers
+     * never fetch the error object, so release the pending exception raised
+     * above — a leftover would be overwritten (leaking the error object) by
+     * the next raise. All error paths below follow the same pattern. */
+    jcontext_release_exception ();
     return NULL;
   }
 
@@ -1077,6 +1082,7 @@ jerry_load_snapshot (const uint32_t *snapshot_p, /**< snapshot */
   if (snapshot_size <= sizeof (jerry_snapshot_header_t))
   {
     ecma_raise_type_error (invalid_format_error_p);
+    jcontext_release_exception ();
     return NULL;
   }
 
@@ -1087,18 +1093,21 @@ jerry_load_snapshot (const uint32_t *snapshot_p, /**< snapshot */
       || !snapshot_check_global_flags (header_p->global_flags))
   {
     ecma_raise_type_error (invalid_version_error_p);
+    jcontext_release_exception ();
     return NULL;
   }
 
   if (header_p->lit_table_offset > snapshot_size)
   {
     ecma_raise_type_error (invalid_version_error_p);
+    jcontext_release_exception ();
     return NULL;
   }
 
   if (func_index >= header_p->number_of_funcs)
   {
     ecma_raise_range_error (ECMA_ERR_MSG ("Function index is higher than maximum"));
+    jcontext_release_exception ();
     return NULL;
   }
 
@@ -1112,12 +1121,14 @@ jerry_load_snapshot (const uint32_t *snapshot_p, /**< snapshot */
     if (!(exec_snapshot_opts & JERRY_SNAPSHOT_EXEC_ALLOW_STATIC))
     {
       ecma_raise_common_error (ECMA_ERR_MSG ("Static snapshots not allowed"));
+      jcontext_release_exception ();
       return NULL;
     }
 
     if (exec_snapshot_opts & JERRY_SNAPSHOT_EXEC_COPY_DATA)
     {
       ecma_raise_common_error (ECMA_ERR_MSG ("Static snapshots cannot be copied into memory"));
+      jcontext_release_exception ();
       return NULL;
     }
   }
@@ -1132,6 +1143,7 @@ jerry_load_snapshot (const uint32_t *snapshot_p, /**< snapshot */
     if (bytecode_p == NULL)
     {
       ecma_raise_type_error (invalid_format_error_p);
+      jcontext_release_exception ();
       return NULL;
     }
   }
