@@ -1048,7 +1048,7 @@ jerry_exec_snapshot (const uint32_t *snapshot_p, /**< snapshot */
 } /* jerry_exec_snapshot */
 
 /**
- * FEAT-20260729-001: Load snapshot bytecode without running or derefencing.
+ * Load snapshot bytecode without running or derefencing.
  *
  * @return bytecode pointer - if load was successful
  *         NULL - otherwise
@@ -1067,7 +1067,7 @@ jerry_load_snapshot (const uint32_t *snapshot_p, /**< snapshot */
   if ((exec_snapshot_opts & ~(allowed_opts)) != 0)
   {
     ecma_raise_range_error (ECMA_ERR_MSG ("Unsupported exec snapshot flags specified."));
-    /* FEAT-20260729-001: this function returns NULL on failure and its callers
+    /* this function returns NULL on failure and its callers
      * never fetch the error object, so release the pending exception raised
      * above — a leftover would be overwritten (leaking the error object) by
      * the next raise. All error paths below follow the same pattern. */
@@ -1160,7 +1160,7 @@ jerry_load_snapshot (const uint32_t *snapshot_p, /**< snapshot */
 } /* jerry_load_snapshot */
 
 /**
- * FEAT-20260729-001: Run a previously loaded snapshot bytecode.
+ * Run a previously loaded snapshot bytecode.
  *
  * @return result of bytecode - if run was successful
  *         thrown error - otherwise
@@ -1188,7 +1188,7 @@ jerry_run_loaded_snapshot (void *bytecode_p) /**< bytecode pointer from jerry_lo
 } /* jerry_run_loaded_snapshot */
 
 /**
- * FEAT-20260729-001: Dereference a loaded snapshot bytecode pointer.
+ * Dereference a loaded snapshot bytecode pointer.
  */
 void
 jerry_deref_loaded_snapshot (void *bytecode_p) /**< bytecode pointer from jerry_load_snapshot */

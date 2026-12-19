@@ -74,7 +74,7 @@ size_t jerry_get_literals_from_snapshot (const uint32_t *snapshot_p, size_t snap
                                          jerry_char_t *lit_buf_p, size_t lit_buf_size, bool is_c_format);
 
 /**
- * FEAT-20260729-001: Bytecode cache preload APIs.
+ * Bytecode cache preload APIs.
  *
  * These three APIs split jerry_exec_snapshot into load / run / deref steps
  * so that preload can load bytecode without running it, cache the bytecode
